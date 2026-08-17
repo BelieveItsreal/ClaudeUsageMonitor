@@ -1,0 +1,17 @@
+<idea-plugin>
+    <id>com.claudeusagemonitor</id>
+    <name>Claude Usage Monitor</name>
+    <vendor email="malatiexe@gmail.com" url="https://github.com/malatiexe">malatiexe</vendor>
+
+    <description><![CDATA[
+        Shows your Claude Code plan usage: current 5-hour session limit and weekly (7-day) limit,
+        read from the Claude Code CLI's local credentials and Anthropic's usage endpoint.
+    ]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <toolWindow id="Claude Usage" anchor="right"
+                    factoryClass="com.claudeusagemonitor.ui.ClaudeUsageToolWindowFactory"/>
+    </extensions>
+</idea-plugin>
