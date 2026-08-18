@@ -31,7 +31,8 @@ gradlew.bat buildPlugin      # Windows
 ```
 
 Then in your IDE: **Settings/Preferences → Plugins → ⚙ → Install Plugin from Disk...** and select `build/distributions/ClaudeUsageMonitor-<version>.zip`.
-Alternate in your IDE: Download the zip attached → **Settings/Preferences → Plugins → ⚙ → Install Plugin from Disk...**.
+
+Alternate in your IDE: Download the zip attached → **Settings/Preferences → Plugins → ⚙ → Install Plugin from Disk**.
 
 ### From JetBrains Marketplace
 
