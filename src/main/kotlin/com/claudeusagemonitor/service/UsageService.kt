@@ -12,7 +12,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
 import java.time.OffsetDateTime
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 
 @Service(Service.Level.APP)
@@ -23,22 +25,31 @@ class UsageService(private val coroutineScope: CoroutineScope) {
 
     private var lastGoodSnapshot: UsageSnapshot? = null
     private var pollingStarted = false
+    @Volatile private var nextPollDelay: Duration = POLL_INTERVAL
 
     fun ensurePolling() {
         if (pollingStarted) return
         pollingStarted = true
         coroutineScope.launch {
             while (isActive) {
-                refreshNow()
-                kotlinx.coroutines.delay(POLL_INTERVAL)
+                performFetch()
+                delay(nextPollDelay)
             }
         }
     }
 
     fun refreshNow() {
         coroutineScope.launch {
-            _state.value = fetchOnce()
+            performFetch()
         }
+    }
+
+    private suspend fun performFetch() {
+        val result = fetchOnce()
+        _state.value = result
+        // Back off automatic retries after any failure (rate limits, expired
+        // sessions, etc.) instead of hammering the endpoint on the normal interval.
+        nextPollDelay = if (result is UsageUiState.Error) ERROR_BACKOFF_INTERVAL else POLL_INTERVAL
     }
 
     private suspend fun fetchOnce(): UsageUiState = withContext(Dispatchers.IO) {
@@ -68,7 +79,8 @@ class UsageService(private val coroutineScope: CoroutineScope) {
     }
 
     companion object {
-        private val POLL_INTERVAL = 2.minutes
+        private val POLL_INTERVAL = 5.minutes
+        private val ERROR_BACKOFF_INTERVAL = 10.minutes
 
         fun getInstance(): UsageService = service()
     }

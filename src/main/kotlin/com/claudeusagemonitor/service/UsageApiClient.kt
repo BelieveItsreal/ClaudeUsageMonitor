@@ -27,7 +27,7 @@ object UsageApiClient {
         } catch (e: HttpRequests.HttpStatusException) {
             val reason = when (e.statusCode) {
                 401 -> "Session expired — sign in again to continue."
-                429 -> "Rate limited by Anthropic's usage endpoint — will retry shortly."
+                429 -> "Rate limited by Anthropic's usage endpoint — will retry in 10 minutes."
                 else -> "Usage request failed (HTTP ${e.statusCode})"
             }
             UsageApiResult.Failure(reason, isAuthError = e.statusCode == 401)
