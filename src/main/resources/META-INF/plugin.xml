@@ -12,7 +12,7 @@
     <depends>org.jetbrains.plugins.terminal</depends>
 
     <extensions defaultExtensionNs="com.intellij">
-        <toolWindow id="Claude Usage" anchor="right"
+        <toolWindow id="Claude Usage" anchor="right" icon="/icons/claudeUsage.svg"
                     factoryClass="com.claudeusagemonitor.ui.ClaudeUsageToolWindowFactory"/>
     </extensions>
 </idea-plugin>
