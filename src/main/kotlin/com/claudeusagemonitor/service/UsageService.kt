@@ -45,21 +45,21 @@ class UsageService(private val coroutineScope: CoroutineScope) {
         val credentials = CredentialsReader.read()
         val oauth = when (credentials) {
             is CredentialsResult.NotLoggedIn ->
-                return@withContext UsageUiState.Error("Not logged in — run `claude` to authenticate.", lastGoodSnapshot)
+                return@withContext UsageUiState.Error("Not logged in to Claude Code.", lastGoodSnapshot, isAuthError = true)
             is CredentialsResult.Invalid ->
                 return@withContext UsageUiState.Error("Could not read Claude credentials: ${credentials.reason}", lastGoodSnapshot)
             is CredentialsResult.Found -> credentials.oauth
         }
 
         when (val result = UsageApiClient.fetchUsage(oauth.accessToken)) {
-            is UsageApiResult.Failure -> UsageUiState.Error(result.message, lastGoodSnapshot)
+            is UsageApiResult.Failure -> UsageUiState.Error(result.message, lastGoodSnapshot, result.isAuthError)
             is UsageApiResult.Success -> {
                 val snapshot = UsageSnapshot(
                     subscriptionType = oauth.subscriptionType,
                     fiveHourUtilization = result.response.fiveHour.utilization,
-                    fiveHourResetsAt = OffsetDateTime.parse(result.response.fiveHour.resetsAt),
+                    fiveHourResetsAt = result.response.fiveHour.resetsAt?.let { OffsetDateTime.parse(it) },
                     sevenDayUtilization = result.response.sevenDay.utilization,
-                    sevenDayResetsAt = OffsetDateTime.parse(result.response.sevenDay.resetsAt)
+                    sevenDayResetsAt = result.response.sevenDay.resetsAt?.let { OffsetDateTime.parse(it) }
                 )
                 lastGoodSnapshot = snapshot
                 UsageUiState.Success(snapshot, OffsetDateTime.now())

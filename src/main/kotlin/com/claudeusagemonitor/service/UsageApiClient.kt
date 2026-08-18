@@ -6,7 +6,7 @@ import kotlinx.serialization.json.Json
 
 sealed interface UsageApiResult {
     data class Success(val response: UsageResponse) : UsageApiResult
-    data class Failure(val message: String) : UsageApiResult
+    data class Failure(val message: String, val isAuthError: Boolean = false) : UsageApiResult
 }
 
 object UsageApiClient {
@@ -26,11 +26,11 @@ object UsageApiClient {
             UsageApiResult.Success(json.decodeFromString(UsageResponse.serializer(), body))
         } catch (e: HttpRequests.HttpStatusException) {
             val reason = when (e.statusCode) {
-                401 -> "Session expired — run `claude` in a terminal to log in again."
+                401 -> "Session expired — sign in again to continue."
                 429 -> "Rate limited by Anthropic's usage endpoint — will retry shortly."
                 else -> "Usage request failed (HTTP ${e.statusCode})"
             }
-            UsageApiResult.Failure(reason)
+            UsageApiResult.Failure(reason, isAuthError = e.statusCode == 401)
         } catch (e: Exception) {
             UsageApiResult.Failure(e.message ?: "Failed to fetch usage")
         }

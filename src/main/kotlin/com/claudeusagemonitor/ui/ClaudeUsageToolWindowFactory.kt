@@ -9,7 +9,7 @@ import com.intellij.ui.content.ContentFactory
 class ClaudeUsageToolWindowFactory : ToolWindowFactory, DumbAware {
 
     override fun createToolWindowContent(project: Project, toolWindow: ToolWindow) {
-        val panel = ClaudeUsagePanel(toolWindow.disposable)
+        val panel = ClaudeUsagePanel(project, toolWindow.disposable)
         val content = ContentFactory.getInstance().createContent(panel.component, "", false)
         toolWindow.contentManager.addContent(content)
         toolWindow.setTitleActions(listOf(RefreshUsageAction()))

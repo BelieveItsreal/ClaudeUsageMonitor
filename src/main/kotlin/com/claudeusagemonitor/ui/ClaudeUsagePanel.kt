@@ -2,9 +2,12 @@ package com.claudeusagemonitor.ui
 
 import com.claudeusagemonitor.model.UsageSnapshot
 import com.claudeusagemonitor.model.UsageUiState
+import com.claudeusagemonitor.service.CredentialsReader
+import com.claudeusagemonitor.service.CredentialsResult
 import com.claudeusagemonitor.service.UsageService
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.EDT
+import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
 import com.intellij.ui.JBColor
 import com.intellij.ui.components.JBLabel
@@ -15,17 +18,21 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jetbrains.plugins.terminal.TerminalToolWindowManager
 import java.awt.Font
 import java.time.Duration
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
+import javax.swing.JButton
 import javax.swing.JComponent
 import javax.swing.JProgressBar
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.seconds
 
-class ClaudeUsagePanel(disposable: Disposable) {
+class ClaudeUsagePanel(private val project: Project, disposable: Disposable) {
 
     private val planLabel = JBLabel("Plan Usage Limit").apply {
         font = font.deriveFont(Font.BOLD)
@@ -41,6 +48,10 @@ class ClaudeUsagePanel(disposable: Disposable) {
     private val weeklyCaption = JBLabel().apply { font = JBUI.Fonts.smallFont() }
 
     private val statusLabel = JBLabel().apply { font = JBUI.Fonts.smallFont() }
+    private val signInButton = JButton("Sign In").apply {
+        isVisible = false
+        addActionListener { openSignInTerminal() }
+    }
 
     val component: JComponent = panel {
         row {
@@ -62,6 +73,7 @@ class ClaudeUsagePanel(disposable: Disposable) {
             row { cell(weeklyCaption) }
         }
         row { cell(statusLabel) }
+        row { cell(signInButton) }
     }.apply {
         border = JBUI.Borders.empty(8, 12)
     }
@@ -80,6 +92,7 @@ class ClaudeUsagePanel(disposable: Disposable) {
     }
 
     private fun render(state: UsageUiState) {
+        signInButton.isVisible = state is UsageUiState.Error && state.isAuthError
         when (state) {
             is UsageUiState.Loading -> {
                 statusLabel.text = "Loading…"
@@ -98,18 +111,54 @@ class ClaudeUsagePanel(disposable: Disposable) {
         }
     }
 
+    private fun openSignInTerminal() {
+        val previousToken = (CredentialsReader.read() as? CredentialsResult.Found)?.oauth?.accessToken
+
+        val manager = TerminalToolWindowManager.getInstance(project)
+        @Suppress("DEPRECATION")
+        val widget = manager.createShellWidget(
+            project.basePath,
+            "Claude Sign In",
+            true,
+            true
+        )
+        widget.sendCommandToExecute("claude")
+
+        watchForSignIn(previousToken)
+    }
+
+    private fun watchForSignIn(previousToken: String?) {
+        scope.launch {
+            repeat(SIGN_IN_WATCH_ATTEMPTS) {
+                delay(SIGN_IN_WATCH_INTERVAL)
+                val currentToken = withContext(Dispatchers.IO) {
+                    (CredentialsReader.read() as? CredentialsResult.Found)?.oauth?.accessToken
+                }
+                if (currentToken != null && currentToken != previousToken) {
+                    UsageService.getInstance().refreshNow()
+                    return@launch
+                }
+            }
+        }
+    }
+
     private fun applySnapshot(snapshot: UsageSnapshot) {
         subscriptionLabel.text = snapshot.subscriptionType?.replaceFirstChar { it.uppercase() } ?: "Unknown plan"
 
         val sessionPercent = snapshot.fiveHourUtilization.roundToInt().coerceIn(0, 100)
         sessionBar.value = sessionPercent
         sessionPercentLabel.text = "$sessionPercent% used"
-        sessionCaption.text = "Resets in ${formatResetIn(snapshot.fiveHourResetsAt, shortForm = true)}"
+        sessionCaption.text = formatResetCaption(snapshot.fiveHourResetsAt, shortForm = true)
 
         val weeklyPercent = snapshot.sevenDayUtilization.roundToInt().coerceIn(0, 100)
         weeklyBar.value = weeklyPercent
         weeklyPercentLabel.text = "$weeklyPercent% used"
-        weeklyCaption.text = "Resets in ${formatResetIn(snapshot.sevenDayResetsAt, shortForm = false)}"
+        weeklyCaption.text = formatResetCaption(snapshot.sevenDayResetsAt, shortForm = false)
+    }
+
+    private fun formatResetCaption(target: OffsetDateTime?, shortForm: Boolean): String {
+        if (target == null) return "No usage yet in this window"
+        return "Resets in ${formatResetIn(target, shortForm)}"
     }
 
     private fun formatResetIn(target: OffsetDateTime, shortForm: Boolean): String {
@@ -129,5 +178,7 @@ class ClaudeUsagePanel(disposable: Disposable) {
 
     companion object {
         private val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+        private val SIGN_IN_WATCH_INTERVAL = 3.seconds
+        private const val SIGN_IN_WATCH_ATTEMPTS = 100 // ~5 minutes
     }
 }
